@@ -27,6 +27,13 @@ class RunRecord:
 
 
 def run_task(client: ChatClient, prompt: str, use_tools: bool = True) -> RunRecord:
+    return run_turn(client, [], prompt, use_tools=use_tools)
+
+
+def run_turn(client: ChatClient, messages: list, prompt: str,
+             use_tools: bool = True) -> RunRecord:
+    """Run one turn, appending user/assistant/tool messages to `messages`
+    in place so a caller can keep conversation history across turns."""
     record = RunRecord(
         started_at=datetime.now(timezone.utc).isoformat(),
         model=client.model,
@@ -34,7 +41,7 @@ def run_task(client: ChatClient, prompt: str, use_tools: bool = True) -> RunReco
         success=False,
         latency_seconds=0.0,
     )
-    messages = [{"role": "user", "content": prompt}]
+    messages.append({"role": "user", "content": prompt})
     tools = tool_definitions() if use_tools else None
     start = time.monotonic()
     try:
@@ -49,6 +56,7 @@ def run_task(client: ChatClient, prompt: str, use_tools: bool = True) -> RunReco
             if not result.tool_calls:
                 record.answer = result.content
                 record.success = True
+                messages.append({"role": "assistant", "content": result.content})
                 break
             messages.append({
                 "role": "assistant",

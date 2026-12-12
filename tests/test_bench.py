@@ -1,3 +1,4 @@
+import copy
 import json
 import sys
 import unittest
@@ -14,7 +15,7 @@ def fake_transport_factory(responses):
     calls = []
 
     def transport(url, payload, headers, timeout):
-        calls.append(payload)
+        calls.append(copy.deepcopy(payload))
         return responses[len(calls) - 1]
 
     return transport, calls
@@ -78,3 +79,34 @@ class TestBench(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestInteractive(unittest.TestCase):
+    def test_history_is_kept_across_turns(self):
+        from local_llm_agent_bench.runner import run_turn
+        transport, calls = fake_transport_factory([
+            chat_response(content="Nice to meet you, Taro."),
+            chat_response(content="Your name is Taro."),
+        ])
+        client = ChatClient("http://localhost:9/v1", "m", transport=transport)
+        messages = []
+        run_turn(client, messages, "My name is Taro.", use_tools=False)
+        record = run_turn(client, messages, "What is my name?", use_tools=False)
+        self.assertTrue(record.success)
+        sent = calls[1]["messages"]
+        self.assertEqual([m["role"] for m in sent], ["user", "assistant", "user"])
+        self.assertIn("Taro", sent[0]["content"])
+
+    def test_repl_exits_on_exit(self):
+        import tempfile
+        from local_llm_agent_bench.cli import _repl
+        transport, _ = fake_transport_factory([chat_response(content="hello")])
+        client = ChatClient("http://localhost:9/v1", "m", transport=transport)
+        inputs = iter(["hi", "exit"])
+        outputs = []
+        with tempfile.TemporaryDirectory() as d:
+            rc = _repl(client, f"{d}/runs.jsonl",
+                       input_fn=lambda prompt="": next(inputs),
+                       print_fn=outputs.append)
+        self.assertEqual(rc, 0)
+        self.assertIn("hello", outputs)

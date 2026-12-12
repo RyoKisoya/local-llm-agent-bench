@@ -25,7 +25,12 @@ export BENCH_API_KEY=...        # optional, if your server requires one
 
 PYTHONPATH=src python3 -m local_llm_agent_bench chat "Hello!"
 PYTHONPATH=src python3 -m local_llm_agent_bench tool "What is 2 + 3? Use a tool."
+PYTHONPATH=src python3 -m local_llm_agent_bench repl
 ```
+
+`repl` is an interactive mode: conversation history is kept across turns,
+dummy tools are available (disable with `--no-tools`), and typing `exit`
+(or Ctrl-D) quits.
 
 Each run appends one JSON line to `results/runs.jsonl`
 (override with `BENCH_RESULTS`).

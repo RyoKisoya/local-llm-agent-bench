@@ -13,7 +13,33 @@ import os
 import sys
 
 from .client import ChatClient
-from .runner import append_record, run_task
+from .runner import append_record, run_task, run_turn
+
+
+def _repl(client: ChatClient, results_path: str, use_tools: bool = True,
+          input_fn=input, print_fn=print) -> int:
+    """Interactive mode: keep conversation history, exit on 'exit'/'quit'/EOF."""
+    messages: list = []
+    print_fn("Interactive mode. Type 'exit' to quit.")
+    while True:
+        try:
+            line = input_fn("> ")
+        except (EOFError, KeyboardInterrupt):
+            print_fn("")
+            return 0
+        prompt = line.strip()
+        if prompt.lower() in ("exit", "quit"):
+            return 0
+        if not prompt:
+            continue
+        record = run_turn(client, messages, prompt, use_tools=use_tools)
+        append_record(record, results_path)
+        if record.success:
+            print_fn(record.answer)
+            print(f"[{record.latency_seconds}s, tools={record.tool_executions}]",
+                  file=sys.stderr)
+        else:
+            print_fn(f"failed: {record.error}")
 
 
 def main(argv: list | None = None) -> int:
@@ -23,6 +49,9 @@ def main(argv: list | None = None) -> int:
     p_chat.add_argument("prompt")
     p_tool = sub.add_parser("tool", help="chat with dummy tools enabled")
     p_tool.add_argument("prompt")
+    p_repl = sub.add_parser("repl", help="interactive mode with conversation history")
+    p_repl.add_argument("--no-tools", action="store_true",
+                        help="disable dummy tools in interactive mode")
     args = parser.parse_args(argv)
 
     base_url = os.environ.get("BENCH_BASE_URL")
@@ -31,8 +60,11 @@ def main(argv: list | None = None) -> int:
         print("BENCH_BASE_URL and BENCH_MODEL must be set", file=sys.stderr)
         return 2
     client = ChatClient(base_url, model, api_key=os.environ.get("BENCH_API_KEY") or None)
+    results_path = os.environ.get("BENCH_RESULTS", "results/runs.jsonl")
+    if args.command == "repl":
+        return _repl(client, results_path, use_tools=not args.no_tools)
     record = run_task(client, args.prompt, use_tools=(args.command == "tool"))
-    append_record(record, os.environ.get("BENCH_RESULTS", "results/runs.jsonl"))
+    append_record(record, results_path)
     if record.success:
         print(record.answer)
         print(f"[{record.latency_seconds}s, tools={record.tool_executions}]", file=sys.stderr)
