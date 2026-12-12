@@ -30,6 +30,17 @@ PYTHONPATH=src python3 -m local_llm_agent_bench tool "What is 2 + 3? Use a tool.
 Each run appends one JSON line to `results/runs.jsonl`
 (override with `BENCH_RESULTS`).
 
+## Verified on real hardware
+
+First real-hardware run (2026-12-12), against a local Strata server:
+
+- Model: `inkling-2-mini-sq-20`, context length 131072
+- Unit tests: 4 passed
+- Plain chat: 3.682s, 0 tool executions
+- Tool calling: 4.989s, 1 tool execution, correct answer (123 + 456 = 579)
+
+No server or firewall configuration changes were needed.
+
 ## Tests
 
 ```bash
